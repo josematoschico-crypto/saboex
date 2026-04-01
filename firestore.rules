@@ -1,0 +1,191 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: users
+    // Document ID: {userId}
+    // Fields:
+    //   - uid: string (required) - The unique identifier for the user.
+    //   - nome: string (required) - The user's full name.
+    //   - email: string (required, email format) - The user's email address.
+    //   - telefone: string (optional) - The user's phone number.
+    //   - tipo_perfil: string (required, enum: ["cliente", "entregador", "admin"]) - The user's role.
+    //   - criado_em: timestamp (required) - When the user profile was created.
+    //
+    // Collection: products
+    // Document ID: {productId}
+    // Fields:
+    //   - nome: string (required) - The name of the product.
+    //   - descricao: string (optional) - A description of the product.
+    //   - preco: number (required, positive) - The price of the product.
+    //   - categoria: string (required) - The category of the product.
+    //   - foto_url: string (optional, uri format) - The URL of the product's photo.
+    //   - disponivel: boolean (required) - Whether the product is currently available.
+    //   - atualizado_em: timestamp (required) - When the product was last updated.
+    //
+    // Collection: coupons
+    // Document ID: {couponId}
+    // Fields:
+    //   - codigo: string (required) - The coupon code.
+    //   - percentual_desconto: number (required, 0-100) - The discount percentage.
+    //   - validade: timestamp (required) - The expiration date of the coupon.
+    //   - ativo: boolean (required) - Whether the coupon is active.
+    //
+    // Collection: orders
+    // Document ID: {orderId}
+    // Fields:
+    //   - id_cliente: string (required) - The UID of the customer.
+    //   - id_entregador: string (optional) - The UID of the delivery driver.
+    //   - status: string (required, enum: ["pendente", "em_preparo", "saiu_entrega", "entregue", "cancelado"]) - The current status of the order.
+    //   - subtotal: number (required) - The subtotal of the order.
+    //   - taxa_entrega: number (required) - The delivery fee.
+    //   - desconto: number (required) - The discount amount applied.
+    //   - total: number (required) - The total amount of the order.
+    //   - metodo_pagamento: string (required, enum: ["pix", "cartao", "dinheiro"]) - The payment method used.
+    //   - endereco_entrega: string (required) - The delivery address.
+    //   - distancia_km: number (optional) - The delivery distance in kilometers.
+    //   - id_cupom: string (optional) - The ID of the coupon used.
+    //   - items: list (required) - List of order items.
+    //   - criado_em: timestamp (required) - When the order was created.
+    //   - atualizado_em: timestamp (optional) - When the order was last updated.
+    //
+    // Collection: reviews
+    // Document ID: {reviewId}
+    // Fields:
+    //   - id_pedido: string (required) - The ID of the order being reviewed.
+    //   - id_cliente: string (required) - The UID of the customer who wrote the review.
+    //   - nota: int (required, 1-5) - The rating (1-5).
+    //   - comentario: string (optional) - The review comment.
+    //   - criado_em: timestamp (required) - When the review was created.
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() &&
+        (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.tipo_perfil == 'admin' ||
+          (request.auth.token.email == "josematos.chico@gmail.com" && request.auth.token.email_verified == true));
+    }
+
+    function isEntregador() {
+      return isAuthenticated() && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.tipo_perfil == 'entregador';
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function isValidEmail(email) {
+      return email is string && email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidUser(data) {
+      return hasRequiredFields(['uid', 'nome', 'email', 'tipo_perfil']) &&
+             data.uid == request.auth.uid &&
+             data.nome is string && data.nome.size() > 0 && data.nome.size() < 120 &&
+             isValidEmail(data.email) &&
+             data.tipo_perfil in ['cliente', 'entregador', 'admin'] &&
+             (data.tipo_perfil != 'admin' || isAdmin()); // Only admins can create admins
+    }
+
+    function isValidProduct(data) {
+      return hasRequiredFields(['nome', 'preco', 'categoria', 'disponivel']) &&
+             data.nome is string && data.nome.size() > 0 && data.nome.size() < 120 &&
+             data.preco is number && data.preco >= 0 &&
+             data.categoria is string &&
+             data.disponivel is bool;
+    }
+
+    function isValidOrder(data) {
+      return hasRequiredFields(['id_cliente', 'status', 'subtotal', 'total', 'metodo_pagamento', 'endereco_entrega', 'items', 'criado_em']) &&
+             data.id_cliente == request.auth.uid &&
+             data.status in ['pendente', 'em_preparo', 'saiu_entrega', 'entregue', 'cancelado'] &&
+             data.subtotal is number && data.subtotal >= 0 &&
+             data.total is number && data.total >= 0 &&
+             data.metodo_pagamento in ['pix', 'cartao', 'dinheiro'] &&
+             data.endereco_entrega is string && data.endereco_entrega.size() > 0 &&
+             data.items is list && data.items.size() > 0;
+    }
+
+    function isValidAddress(data) {
+      return hasRequiredFields(['id_usuario', 'cep', 'logradouro', 'numero', 'bairro', 'principal']) &&
+             data.id_usuario == request.auth.uid &&
+             data.cep is string && data.cep.size() > 0 &&
+             data.logradouro is string && data.logradouro.size() > 0 &&
+             data.numero is string && data.numero.size() > 0 &&
+             data.bairro is string && data.bairro.size() > 0 &&
+             data.principal is bool;
+    }
+
+    function isValidReview(data) {
+      return hasRequiredFields(['id_pedido', 'id_cliente', 'nota', 'criado_em']) &&
+             data.id_cliente == request.auth.uid &&
+             data.nota is int && data.nota >= 1 && data.nota <= 5;
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+
+    match /users/{userId} {
+      allow read: if isOwner(userId) || isAdmin();
+      allow create: if isAuthenticated() && isValidUser(request.resource.data);
+      allow update: if isAuthenticated() && isValidUser(request.resource.data) && (isOwner(userId) || isAdmin());
+    }
+
+    match /products/{productId} {
+      allow read: if true; // Publicly readable
+      allow write: if isAdmin();
+    }
+
+    match /coupons/{couponId} {
+      allow read: if isAuthenticated();
+      allow write: if isAdmin();
+    }
+
+    match /addresses/{addressId} {
+      allow read: if isAuthenticated() && (isOwner(resource.data.id_usuario) || isAdmin());
+      allow create: if isAuthenticated() && isValidAddress(request.resource.data);
+      allow update: if isAuthenticated() && isValidAddress(request.resource.data) && (isOwner(resource.data.id_usuario) || isAdmin());
+      allow delete: if isAuthenticated() && (isOwner(resource.data.id_usuario) || isAdmin());
+    }
+
+    match /orders/{orderId} {
+      allow read: if isAuthenticated() && (isOwner(resource.data.id_cliente) || isOwner(resource.data.id_entregador) || (isEntregador() && resource.data.id_entregador == null) || isAdmin());
+      allow create: if isAuthenticated() && isValidOrder(request.resource.data);
+      allow update: if isAuthenticated() && (
+        (isOwner(resource.data.id_cliente) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']) && request.resource.data.status == 'cancelado' && resource.data.status == 'pendente') ||
+        (isEntregador() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'id_entregador', 'atualizado_em']) && (resource.data.id_entregador == null || resource.data.id_entregador == request.auth.uid) && (!('id_entregador' in request.resource.data) || request.resource.data.id_entregador == request.auth.uid)) ||
+        isAdmin()
+      );
+    }
+
+    match /avaliacoes/{reviewId} {
+      allow read: if true;
+      allow create: if isAuthenticated() && isValidReview(request.resource.data);
+      allow update, delete: if isAdmin();
+    }
+  }
+}

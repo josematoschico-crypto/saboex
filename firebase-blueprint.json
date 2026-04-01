@@ -1,0 +1,100 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "User profile information.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "The unique identifier for the user." },
+        "nome": { "type": "string", "description": "The user's full name." },
+        "email": { "type": "string", "format": "email", "description": "The user's email address." },
+        "telefone": { "type": "string", "description": "The user's phone number." },
+        "tipo_perfil": { "type": "string", "enum": ["cliente", "entregador", "admin"], "description": "The user's role." },
+        "criado_em": { "type": "string", "format": "date-time", "description": "When the user profile was created." }
+      },
+      "required": ["uid", "nome", "email", "tipo_perfil"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Product details.",
+      "type": "object",
+      "properties": {
+        "nome": { "type": "string", "description": "The name of the product." },
+        "descricao": { "type": "string", "description": "A description of the product." },
+        "preco": { "type": "number", "description": "The price of the product." },
+        "categoria": { "type": "string", "description": "The category of the product." },
+        "foto_url": { "type": "string", "format": "uri", "description": "The URL of the product's photo." },
+        "disponivel": { "type": "boolean", "description": "Whether the product is currently available." },
+        "atualizado_em": { "type": "string", "format": "date-time", "description": "When the product was last updated." }
+      },
+      "required": ["nome", "preco", "categoria", "disponivel"]
+    },
+    "Coupon": {
+      "title": "Coupon",
+      "description": "Discount coupon details.",
+      "type": "object",
+      "properties": {
+        "codigo": { "type": "string", "description": "The coupon code." },
+        "percentual_desconto": { "type": "number", "description": "The discount percentage." },
+        "validade": { "type": "string", "format": "date-time", "description": "The expiration date of the coupon." },
+        "ativo": { "type": "boolean", "description": "Whether the coupon is active." }
+      },
+      "required": ["codigo", "percentual_desconto", "validade", "ativo"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Delivery order details.",
+      "type": "object",
+      "properties": {
+        "id_cliente": { "type": "string", "description": "The UID of the customer." },
+        "id_entregador": { "type": "string", "description": "The UID of the delivery driver." },
+        "status": { "type": "string", "enum": ["pendente", "em_preparo", "saiu_entrega", "entregue", "cancelado"], "description": "The current status of the order." },
+        "subtotal": { "type": "number", "description": "The subtotal of the order." },
+        "taxa_entrega": { "type": "number", "description": "The delivery fee." },
+        "desconto": { "type": "number", "description": "The discount amount applied." },
+        "total": { "type": "number", "description": "The total amount of the order." },
+        "metodo_pagamento": { "type": "string", "enum": ["pix", "cartao", "dinheiro"], "description": "The payment method used." },
+        "endereco_entrega": { "type": "string", "description": "The delivery address." },
+        "distancia_km": { "type": "number", "description": "The delivery distance in kilometers." },
+        "id_cupom": { "type": "string", "description": "The ID of the coupon used." },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id_produto": { "type": "string", "description": "The ID of the product." },
+              "nome": { "type": "string", "description": "The name of the product." },
+              "quantidade": { "type": "integer", "description": "The quantity ordered." },
+              "preco_unitario": { "type": "number", "description": "The price per unit." },
+              "observacao": { "type": "string", "description": "Any special instructions." }
+            },
+            "required": ["id_produto", "nome", "quantidade", "preco_unitario"]
+          }
+        },
+        "criado_em": { "type": "string", "format": "date-time", "description": "When the order was created." },
+        "atualizado_em": { "type": "string", "format": "date-time", "description": "When the order was last updated." }
+      },
+      "required": ["id_cliente", "status", "subtotal", "total", "metodo_pagamento", "endereco_entrega", "items", "criado_em"]
+    },
+    "Review": {
+      "title": "Review",
+      "description": "Order review details.",
+      "type": "object",
+      "properties": {
+        "id_pedido": { "type": "string", "description": "The ID of the order being reviewed." },
+        "id_cliente": { "type": "string", "description": "The UID of the customer who wrote the review." },
+        "nota": { "type": "integer", "description": "The rating (1-5)." },
+        "comentario": { "type": "string", "description": "The review comment." },
+        "criado_em": { "type": "string", "format": "date-time", "description": "When the review was created." }
+      },
+      "required": ["id_pedido", "id_cliente", "nota", "criado_em"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": { "schema": "User", "description": "User profiles." },
+    "/products/{productId}": { "schema": "Product", "description": "Product catalog." },
+    "/coupons/{couponId}": { "schema": "Coupon", "description": "Discount coupons." },
+    "/orders/{orderId}": { "schema": "Order", "description": "Customer orders." },
+    "/reviews/{reviewId}": { "schema": "Review", "description": "Order reviews." }
+  }
+}
